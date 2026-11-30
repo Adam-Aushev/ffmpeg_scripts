@@ -1,49 +1,57 @@
 import yadisk
 import os
-from concate import convert_video, get_compare
+from concate import convert_video, get_compare, collect_video, video_detect, get_dur
 from dotenv import load_dotenv
 import sys
+
 load_dotenv() 
+token = os.getenv('token')
+disk = yadisk.Client(token=token)
 
 
-def chek_exp():
-    dow_dir = 'downloads'
-    exp_dir = 'export'
+
+def chek_exp(files, dow_dir, exp_dir):
+    script_errors = []
     dow_list = os.listdir(dow_dir)
     exp_list = os.listdir(exp_dir)
     exp_list = [os.path.splitext(each)[0] for each in exp_list ]
-    for each in dow_list:
-        src_path = os.path.join(dow_dir, each)
-        exp_path = os.path.join(exp_dir, f'{os.path.splitext(each)[0]}.mp4')
-        if os.path.splitext(each)[0] not in exp_list:
-            print(os.path.splitext(each)[0])
+    for each in files:
+        local_size = os.path.getsize(os.path.join(dow_dir, each['name']))
+        if each['name'] not in dow_list:
+            print('download -', each['name'])
+            disk.download(each['path'], os.path.join(dow_dir, each['name']))
+        if each['size'] != local_size:
+            print(each['size'], local_size)
+            print(each['path'], os.path.join(dow_dir, each['name']))
+            disk.download(each['path'], os.path.join(dow_dir, each['name']))
+        if each['size'] == local_size and 'moov atom not found' in get_dur(os.path.join(dow_dir, each['name'])):
+            script_errors.append(f"{each['name']} video file crashed, i delete him")
+            print(script_errors[-1])
+            os.remove(os.path.join(dow_dir, each['name']))
+            continue
+        src_path = os.path.join(dow_dir, each['name'])
+        exp_path = os.path.join(exp_dir, f'{os.path.splitext(each['name'])[0]}.mp4')
+        if os.path.splitext(each['name'])[0] not in exp_list or os.path.getsize(exp_path) < 5000:
+            print(os.path.splitext(each['name'])[0])
             addlut = True if 'lut' in ''.join(sys.argv) else False
-            code = convert_video(src_path, exp_path, codec='h265', lut=addlut)
+            code = convert_video(src_path, exp_path, subtitle=True, codec='h265', lut=addlut)
             os.system(code)
         print(get_compare(src_path, exp_path))
-
-        
-def video_detect(link):
-    format_list = ['.mp4', '.mov', '.wav', '.mxf', '.avi', '.mkv', '.vob', '.ac3', '.m2ts', '.aac', '.flac', '.m4v', '.mpg', '.mp3', '.ts', '.m4a', '.m2t', '.avc', '.mts', '.mka']
-    if link[link.rfind('.'):].lower() in format_list:
-        return True
-    else:
-        return False
 
 
 
 if __name__ == "__main__":
-    token = os.getenv('token')
-    disk = yadisk.Client(token=token)
     # print(disk.listdir('/Банк/ЛЮБА/КУШТ.mp4'))
+    path = '/СВАДЬБЫ NEW/ЯНВ 24 ТАМАСХАНОВЫ МАГАС/СОНИ'
     with disk:
         # Проверяет, валиден ли токен
-        dow_dir = 'downloads'
-        exp_dir = 'export'
-        dow_list = os.listdir(dow_dir)
+        dir_path = path.strip('/').replace(' ', '_').replace('/', '_')
+        dow_dir = os.path.join(dir_path, 'downloads')
+        exp_dir = os.path.join(dir_path, 'export')
+        os.mkdir(dir_path) if not os.path.isdir(dir_path) else 1
         os.mkdir(dow_dir) if not os.path.isdir(dow_dir) else 1
         os.mkdir(exp_dir) if not os.path.isdir(exp_dir) else 1
-        path = '/СВАДЬБЫ/СВОИ/АХМАД/ВИДЕО'
+        dow_list = os.listdir(dow_dir)
         files = disk.listdir(path)
         for each in files:
             each = each['name']
@@ -51,13 +59,20 @@ if __name__ == "__main__":
             exp_file = os.path.join(exp_dir, f'{os.path.splitext(each)[0]}.mp4')
             if video_detect(each) and each not in dow_list:
                 sys.stdout.write(f'{each} Download...\r')
-                disk.download(os.path.join(path, each), dow_file)
+                for i in range(10):
+                    try:
+                        disk.download(os.path.join(path, each), dow_file)
+                        break
+                    except:
+                        continue
                 addlut = True if 'lut' in ''.join(sys.argv) else False
-                code = convert_video(dow_file, exp_file, codec='h265', lut=addlut)
+                code = convert_video(dow_file, exp_file, subtitle=True, codec='h265', lut=addlut)
                 os.system(code)
                 print(get_compare(dow_file, exp_file))
-        # disk.download('/Банк/ЛЮБА/КЛИПИК.mp4', 'КЛИПИК.mp4')
-    chek_exp()
+    chek_exp(disk.listdir(path), dow_dir, exp_dir)
+    print(sys.argv)
+    if 'collect' in ''.join(sys.argv):
+        collect_video(exp_dir, path)
 
 
 

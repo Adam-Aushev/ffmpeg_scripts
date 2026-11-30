@@ -3,7 +3,7 @@ from os.path import join as pathjoin
 import shutil
 import sys
 import subprocess
-
+import re
 
 class bcolors:
     MAGENTA = '\033[95m'
@@ -24,6 +24,13 @@ def get_format(link):
     else:
         return False
 
+
+def video_detect(link):
+    format_list = ['.mp4', '.mov', '.wav', '.mxf', '.avi', '.mkv', '.vob', '.ac3', '.m2ts', '.aac', '.flac', '.m4v', '.mpg', '.mp3', '.ts', '.m4a', '.m2t', '.avc', '.mts', '.mka']
+    if link[link.rfind('.'):].lower() in format_list:
+        return True
+    else:
+        return False
 
     
 def progress_bar( prog, volume, info=''):
@@ -46,8 +53,8 @@ def get_export_folder(link):
         exp_folder = pathjoin(exp_folder, dir_name)
     else:
         exp_folder = pathjoin(exp_folder, 'Convert')
-        # if os.path.isdir(exp_folder):
-        #     shutil.rmtree(exp_folder) # del convert folder
+        if os.path.isdir(exp_folder):
+            shutil.rmtree(exp_folder) # del convert folder
     os.mkdir(exp_folder) if not os.path.isdir(exp_folder) else 1 
     print(exp_folder)
     return exp_folder
@@ -64,14 +71,16 @@ def get_dur(link, shape=True):
                                stderr=subprocess.STDOUT, universal_newlines=True, encoding='utf-8', shell=True)
     for line in process.stdout:
         timecode += line
-    return line.strip()
+    return timecode.strip()
 
 
-def create_sub(link, source_name, each_num, source_path):
-    file_name = os.path.split(link)[1]
-    sub_path = pathjoin(source_path, f'{os.path.splitext(file_name)[0]}.srt')
-    timecode = get_dur(source_name).replace('.', ',')[:11]
-    subtitle = f'1\n00:00:00,000 --> 0{timecode}\n{file_name}\n\n'
+def create_sub( source_path, exp_path):
+    title_dir = pathjoin(os.path.split(exp_path)[0], 'Tilte')
+    title_name = f'{os.path.splitext(os.path.split(exp_path)[1])[0]}.srt'
+    os.mkdir(title_dir) if not os.path.isdir(title_dir) else 1
+    sub_path = pathjoin(title_dir, title_name)
+    timecode = get_dur(source_path).replace('.', ',')[:11]
+    subtitle = f'1\n00:00:00,000 --> 0{timecode}\n{os.path.split(source_path)[1]}\n\n'
     with open(sub_path, 'w', encoding='utf-8') as subfile:
         subfile.write(subtitle)
     return sub_path
@@ -79,18 +88,23 @@ def create_sub(link, source_name, each_num, source_path):
 
 def get_compare(source_file, exp_file):
     status = f'{bcolors.GREEN}Yes{bcolors.END}' 
-    src_dur = float(get_dur(source_file, shape=False))
-    exp_dur = float(get_dur(exp_file, shape=False))
-    if src_dur - exp_dur < 0.1:
-        return f'{bcolors.GREEN}{source_file} {src_dur} = {exp_dur} YES{bcolors.END}'
+
+    src_dur = get_dur(source_file, shape=False)
+    if src_dur.replace('.', '').isdigit():
+        src_dur = float(get_dur(source_file, shape=False))
+        exp_dur = float(get_dur(exp_file, shape=False))
+        if src_dur - exp_dur < 0.1:
+            return f'{bcolors.GREEN}{os.path.split(source_file)[1]} {src_dur} = {exp_dur} YES{bcolors.END}'
+        else:
+            return f'{bcolors.RED}{os.path.split(source_file)[1]} {src_dur} != {exp_dur} No{bcolors.END}'
     else:
-        return f'{bcolors.RED}{source_file} {src_dur} != {exp_dur} No{bcolors.END}'
+        return f'{bcolors.RED}{os.path.split(source_file)[1]} VIDEO FILE CRASHED MOOV ATOM NOT FOUND{bcolors.END}'
 
-
-def convert_video(path_src, path_exp, subtitle='', codec='', lut=False):
+def convert_video(path_src, path_exp, subtitle, codec='', lut=False): # downloads/C1089.MP4 export/C1089.mp4 True
     filters = ''
     input_sub = ''
     if subtitle:
+        title_name = create_sub(path_src,  path_exp)
         input_sub = f'-i "{title_name}" '
         subtitle = f' -c:s mov_text -metadata:s:s:0 handler_name="Таймкоды"' 
     if 'lut' in ''.join(sys.argv) or lut==True:
@@ -109,15 +123,23 @@ def convert_video(path_src, path_exp, subtitle='', codec='', lut=False):
     code = f'ffmpeg -v error -stats  -i "{path_src}" {input_sub} -c:a aac -rf64 auto {vcodec} -preset ultrafast  -pix_fmt yuv420p -crf 25 {filters} {subtitle} -y "{path_exp}"'
     return code
 
-def collect_video(exp_folder):
+
+def collect_video(exp_folder, path):
     mylist = ''
-    list_files = os.listdir(exp_folder)
+    keywords =  ['сони', 'коп', 'кенон', 'ВИДЕО', 'видео', 'КЕНОН', 'СОНИ', 'sony', 'КОП' ]
+    for each in keywords:
+        path_pice = os.path.split(path)[1]
+        if path_pice in keywords:
+            path_pice =  os.path.split(path)[0]
+    file_name = f'СЫРОЙ{os.path.split(path_pice)[1]}'
+    list_files = sorted(os.listdir(exp_folder))
     for each_file in list_files:
-        if '.mp4' in each_file.lower() or '.mov'in each_file.lower():
-                mylist += f"file '{pathjoin(exp_folder,  each_file)}'\n"
-    with open (pathjoin(exp_folder,  'mylist.txt'), 'w', encoding='utf-8') as video_list_file:
+        if video_detect(each_file):
+                mylist += f"file '{pathjoin(os.path.split(exp_folder)[1],  each_file)}'\n"
+    print(mylist)
+    with open (pathjoin(os.path.split(exp_folder)[0],  'mylist.txt'), 'w', encoding='utf-8') as video_list_file:
         video_list_file.write(mylist)
-    final_code = F'ffmpeg -f concat -safe 0 -i "{pathjoin(exp_folder, "mylist.txt")}" -codec copy -y -map 0:v -map 0:a -map 0:s "{pathjoin(os.path.split(exp_folder)[0], file_name)}.mp4"'
+    final_code = F'ffmpeg -f concat -safe 0 -i "{pathjoin(os.path.split(exp_folder)[0], "mylist.txt")}" -codec copy -y -map 0:v -map 0:a -map 0:s "{pathjoin(os.path.split(exp_folder)[0], file_name)}.mp4"'
     os.system(final_code)            
     print(final_code)
 
@@ -133,36 +155,26 @@ if __name__ == "__main__":
             for link in link_file:
                 link = link.strip()
                 exp_folder = get_export_folder(link)
-                link_split = link.split("\\")
-                for link_peace in reversed(link_split):
-                    if 'сони' not in link_peace.lower()   and 'коп' not in link_peace.lower()   and 'кенон' not in link_peace.lower()  and 'видео' not in link_peace.lower()  :
-                        if link_peace != link_split[-1]:
-                            file_name = f'{link_peace}_{link_split[-1]}'
-                        else:
-                            file_name = link_peace   
-                        break   
-                    
                 video_list = ''    
                 list_files = os.listdir (link)  
                 # print(list_files)
                 countdown =0
                 for each_file in list_files:
                     countdown += 1
-                    subfile = ''
+                    subfile = False
                     if '.mp4'in each_file.lower() or '.mov' in each_file.lower() or '.braw' in each_file.lower():
                         video_list += f"file '{each_file}'\n"
                         end_file = f"{os.path.splitext(each_file)[0]}.mp4"
                         end_name = pathjoin(exp_folder, end_file)
-                        title_name = create_sub(end_name, pathjoin(link, each_file), list_files.index(each_file), exp_folder)
                         if 'split' not in ''.join(sys.argv):
-                            subfile = title_name
+                            subfile = True
                         if end_file not in os.listdir(exp_folder):
-                            each_convert = convert_video(pathjoin(link, each_file), end_name)
+                            each_convert = convert_video(pathjoin(link, each_file), end_name, subtitle=subfile)
                             progress_bar(countdown, len(list_files), info=f'rendering - {each_file} {countdown} in {len(list_files)}')
                             os.system(each_convert)
-                        print(get_compare(pathjoin(exp_folder, each_file), end_name), subtitle=subfile)
+                        print(get_compare(pathjoin(exp_folder, each_file), end_name))
                 if 'split' not in ''.join(sys.argv):
-                    collect_video(exp_folder)
+                    collect_video(exp_folder, link)
 
 
 
