@@ -44,6 +44,18 @@ def get_list():
         lines_list = lines_list.readlines()
     return lines_list
 
+def upload_exp(path, exp_dir):
+    yan_exp_path = f'{path}_h265'
+    local_exp_list = os.listdir(exp_dir)
+    disk_files = disk.listdir(os.path.split(path)[0])
+    if os.path.split(yan_exp_path)[1] not in disk_files:
+        disk.mkdir(yan_exp_path)
+    yan_exp_list = disk.listdir(yan_exp_path)
+    for each in local_exp_list:
+        if each not in yan_exp_list:
+            print(each, 'not in disc')
+
+
 
 
 if __name__ == "__main__":
@@ -81,6 +93,6 @@ if __name__ == "__main__":
             print(sys.argv)
             if 'collect' in ''.join(sys.argv):
                 collect_video(exp_dir, path)
-
+            upload_exp(path, exp_dir)
 
 
