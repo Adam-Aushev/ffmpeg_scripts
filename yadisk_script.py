@@ -38,41 +38,49 @@ def chek_exp(files, dow_dir, exp_dir):
             os.system(code)
         print(get_compare(src_path, exp_path))
 
+def get_list():
+    os.system('nano links_yadisk.txt')
+    with open('links_yadisk.txt', 'r', encoding='utf-8') as lines_list:
+        lines_list = lines_list.readlines()
+    return lines_list
+
 
 
 if __name__ == "__main__":
-    # print(disk.listdir('/Банк/ЛЮБА/КУШТ.mp4'))
-    path = '/СВАДЬБЫ NEW/ЯНВ 24 ТАМАСХАНОВЫ МАГАС/СОНИ'
-    with disk:
-        # Проверяет, валиден ли токен
-        dir_path = path.strip('/').replace(' ', '_').replace('/', '_')
-        dow_dir = os.path.join(dir_path, 'downloads')
-        exp_dir = os.path.join(dir_path, 'export')
-        os.mkdir(dir_path) if not os.path.isdir(dir_path) else 1
-        os.mkdir(dow_dir) if not os.path.isdir(dow_dir) else 1
-        os.mkdir(exp_dir) if not os.path.isdir(exp_dir) else 1
-        dow_list = os.listdir(dow_dir)
-        files = disk.listdir(path)
-        for each in files:
-            each = each['name']
-            dow_file = os.path.join(dow_dir, each)
-            exp_file = os.path.join(exp_dir, f'{os.path.splitext(each)[0]}.mp4')
-            if video_detect(each) and each not in dow_list:
-                sys.stdout.write(f'{each} Download...\r')
-                for i in range(10):
-                    try:
-                        disk.download(os.path.join(path, each), dow_file)
-                        break
-                    except:
-                        continue
-                addlut = True if 'lut' in ''.join(sys.argv) else False
-                code = convert_video(dow_file, exp_file, subtitle=True, codec='h265', lut=addlut)
-                os.system(code)
-                print(get_compare(dow_file, exp_file))
-    chek_exp(disk.listdir(path), dow_dir, exp_dir)
-    print(sys.argv)
-    if 'collect' in ''.join(sys.argv):
-        collect_video(exp_dir, path)
+    path_list = get_list()
+    for path in path_list:
+        path = path.strip()
+        if path:
+            with disk:
+                # Проверяет, валиден ли токен
+                dir_path = path.strip('/').replace(' ', '_').replace('/', '_')
+                dow_dir = os.path.join(dir_path, 'downloads')
+                exp_dir = os.path.join(dir_path, 'export')
+                os.mkdir(dir_path) if not os.path.isdir(dir_path) else 1
+                os.mkdir(dow_dir) if not os.path.isdir(dow_dir) else 1
+                os.mkdir(exp_dir) if not os.path.isdir(exp_dir) else 1
+                dow_list = os.listdir(dow_dir)
+                files = disk.listdir(path)
+                for each in files:
+                    each = each['name']
+                    dow_file = os.path.join(dow_dir, each)
+                    exp_file = os.path.join(exp_dir, f'{os.path.splitext(each)[0]}.mp4')
+                    if video_detect(each) and each not in dow_list:
+                        sys.stdout.write(f'{each} Download...\r')
+                        for i in range(10):
+                            try:
+                                disk.download(os.path.join(path, each), dow_file)
+                                break
+                            except:
+                                continue
+                        addlut = True if 'lut' in ''.join(sys.argv) else False
+                        code = convert_video(dow_file, exp_file, subtitle=True, codec='h265', lut=addlut)
+                        os.system(code)
+                        print(get_compare(dow_file, exp_file))
+            chek_exp(disk.listdir(path), dow_dir, exp_dir)
+            print(sys.argv)
+            if 'collect' in ''.join(sys.argv):
+                collect_video(exp_dir, path)
 
 
 
